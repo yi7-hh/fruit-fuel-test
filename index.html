@@ -1,0 +1,285 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRUIT FUEL</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7ef;color:#263b2b;font-family:-apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
+main{max-width:720px;margin:auto;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:25px;color:#39834d;letter-spacing:2px}
+h2{font-size:21px;margin-top:0}
+h3{margin:12px 0}
+small{color:#718075}
+.card{background:white;border-radius:22px;padding:20px;margin:18px 0;box-shadow:0 4px 18px #284b3010}
+.hero{background:#dcebd3;border-radius:24px;padding:24px;text-align:center}
+.mascot{font-size:75px;display:inline-block;animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.boom{animation:shake .35s 3;background:#ffe1dc!important}
+.line{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}
+.track{height:12px;background:#edf0e9;border-radius:20px;overflow:hidden;margin-bottom:18px}
+.fill{height:100%;border-radius:20px;transition:width .5s}
+button{border:0;border-radius:12px;padding:12px 16px;background:#39834d;color:white;font-size:15px;cursor:pointer}
+button:active{transform:scale(.97)}
+.secondary{background:#edf3e8;color:#315d3a}
+.danger{background:#fce7e4;color:#b34b40}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.options button{background:#edf3e8;color:#315d3a}
+.options button.active{background:#39834d;color:white}
+.food{display:flex;align-items:center;gap:12px;border-bottom:1px solid #edf0e9;padding:15px 0}
+.food:last-child{border:0}
+.emoji{font-size:35px}
+.info{flex:1}
+.info p{font-size:12px;line-height:1.7;margin:5px 0;color:#718075}
+input{width:100%;padding:12px;border:1px solid #dce5d8;border-radius:10px;font-size:16px;margin:5px 0 12px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.notice{background:#fff2d5;padding:15px;border-radius:12px;line-height:1.7}
+footer{text-align:center;color:#718075;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>FRUIT FUEL</h1>
+<small id="date"></small>
+</header>
+
+<section class="hero" id="hero">
+<div class="mascot" id="mascot">🍊</div>
+<h2 id="greeting">今天也要好好照顧自己！</h2>
+<p id="message">一起完成今天的營養目標。</p>
+</section>
+
+<section class="card">
+<h2>📊 今日營養攝取</h2>
+<small>以下為測試用參考目標，可自行調整。</small>
+<br><br>
+<div id="progress"></div>
+<details>
+<summary>調整每日參考目標</summary>
+<div id="goalFields" class="fields"></div>
+<button onclick="saveGoals()">儲存目標</button>
+</details>
+</section>
+
+<section class="card">
+<h2>🌱 今天想補充什麼？</h2>
+<div class="options" id="options"></div>
+<h3>推薦食物</h3>
+<div id="foods"></div>
+</section>
+
+<section class="card">
+<h2>＋ 自訂食物紀錄</h2>
+<label>商品或食物名稱</label>
+<input id="foodName" placeholder="例如：高蛋白牛奶" maxlength="60">
+<small>請輸入本次實際食用份量的營養總量。</small>
+<div class="fields" id="customFields"></div>
+<button onclick="addCustom()">加入今日紀錄</button>
+</section>
+
+<section class="card">
+<h2>📷 營養標示</h2>
+<p>拍攝商品背面的營養標示。</p>
+<input type="file" accept="image/*" capture="environment" id="camera">
+<img id="photo" style="display:none;width:100%;border-radius:12px">
+<small>目前為拍照預覽功能，請先手動輸入營養數值，AI 自動辨識將於後續版本加入。</small>
+</section>
+
+<section class="card">
+<h2>📝 今日飲食紀錄</h2>
+<div id="logs"></div>
+<br>
+<button class="danger" onclick="resetLogs()">清除今日紀錄</button>
+</section>
+
+<section class="card">
+<h2>🔔 營養小提醒</h2>
+<div class="notice" id="reminder"></div>
+</section>
+
+<footer>FRUIT FUEL · MVP 1.0<br><br>
+食物數據為示範估算值，非醫療或個人化飲食處方。
+</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const names=["熱量","蛋白質","碳水化合物","脂肪","膳食纖維","鈉"];
+const units=["kcal","g","g","g","g","mg"];
+const colors=["#65b578","#5eaa72","#e9b957","#83b4dc","#a393d3","#e7a05c"];
+const defaultGoals=[2000,100,250,65,25,2300];
+function today(){
+ const d=new Date();
+ return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+}
+let day=today();
+function read(key,fallback){
+ try{return JSON.parse(localStorage.getItem(key))??fallback}
+ catch(e){return fallback}
+}
+let goals=read("ff-goals",defaultGoals.slice());
+let logs=read("ff-logs-"+day,[]);
+const foods=[
+["🍌","香蕉","100g",[89,1.1,22.8,0.3,2.6,1]],
+["🥚","水煮蛋","1顆",[78,6.3,0.6,5.3,0,62]],
+["🥛","無糖豆漿","250ml",[83,8,4,4,1,40]],
+["🍠","地瓜","100g",[86,1.6,20,0.1,3,55]],
+["🍗","雞胸肉","100g",[165,31,0,3.6,0,74]],
+["🍎","蘋果","100g",[52,0.3,14,0.2,2.4,1]],
+["🥛","鮮奶","200ml",[122,6.4,9.6,6.6,0,86]],
+["🥦","花椰菜","100g",[34,2.8,6.6,0.4,2.6,33]],
+["🥣","燕麥","40g",[150,5,27,3,4,2]],
+["🥜","杏仁","20g",[116,4.2,4.3,10,2.5,0]]
+];
+const situations=[
+["🏋️ 運動後恢復",[0,2,4,6]],
+["💪 健身增肌",[4,1,2,6]],
+["⏰ 快速早餐",[0,1,2,8]],
+["🌱 日常均衡",[5,7,3,9]],
+["🎯 體態管理",[4,7,1,3]],
+["🍎 下午肚子餓",[0,5,9,2]]
+];
+let selected=0;
+let wasOver=false;
+
+function checkDay(){
+ if(day!==today()){
+ day=today();
+ logs=read("ff-logs-"+day,[]);
+ wasOver=false;
+ }
+ $("date").textContent=new Date().toLocaleDateString("zh-TW");
+}
+function persist(){
+ try{
+ localStorage.setItem("ff-logs-"+day,JSON.stringify(logs));
+ localStorage.setItem("ff-goals",JSON.stringify(goals));
+ }catch(e){
+ alert("瀏覽器無法儲存資料，重新整理後可能遺失紀錄。");
+ }
+}
+function totals(){
+ return names.map((_,i)=>logs.reduce((s,f)=>s+f.values[i],0));
+}
+function round(n){return Math.round(n*10)/10}
+function render(){
+ checkDay();
+ const t=totals();
+ $("progress").innerHTML=names.map((n,i)=>{
+ const p=t[i]/goals[i]*100;
+ const over=i===5&&p>100;
+ return `<div class="line"><strong>${n}</strong>
+ <small>${round(t[i])} / ${goals[i]} ${units[i]}</small></div>
+ <div class="track"><div class="fill" style="width:${Math.min(100,p)}%;background:${over?"#e65b50":colors[i]}"></div></div>
+ ${over?'<p style="color:#b34b40">⚠ 已超過設定的鈉攝取上限</p>':""}`;
+ }).join("");
+
+ $("options").innerHTML=situations.map((s,i)=>
+ `<button class="${selected===i?"active":""}" onclick="choose(${i})">${s[0]}</button>`).join("");
+
+ $("foods").innerHTML=situations[selected][1].map(i=>{
+ const f=foods[i];
+ return `<div class="food"><span class="emoji">${f[0]}</span>
+ <div class="info"><strong>${f[1]}</strong> <small>${f[2]}</small>
+ <p>熱量 ${f[3][0]} kcal · 蛋白質 ${f[3][1]}g<br>
+ 碳水 ${f[3][2]}g · 脂肪 ${f[3][3]}g<br>
+ 纖維 ${f[3][4]}g · 鈉 ${f[3][5]}mg</p></div>
+ <button onclick="addFood(${i})">＋</button></div>`;
+ }).join("");
+
+ $("logs").replaceChildren();
+ if(!logs.length)$("logs").textContent="今天還沒有飲食紀錄。";
+ logs.forEach((f,i)=>{
+ const row=document.createElement("div");
+ row.className="food";
+ const info=document.createElement("div");
+ info.className="info";
+ const title=document.createElement("strong");
+ title.textContent=f.name;
+ const p=document.createElement("p");
+ p.textContent=f.values[0]+" kcal · 蛋白質 "+f.values[1]+"g";
+ info.append(title,p);
+ const btn=document.createElement("button");
+ btn.className="danger";
+ btn.textContent="刪除";
+ btn.onclick=()=>removeLog(i);
+ row.append(info,btn);
+ $("logs").append(row);
+ });
+
+ const over=t[5]>goals[5];
+ $("mascot").textContent=over?"💥":t[1]>=goals[1]?"🥳":"🍊";
+ $("message").textContent=over?"今天的鈉攝取已超過設定上限。":
+ t[1]>=goals[1]?"已達設定的蛋白質參考目標！":"每一次記錄，都是健康習慣的一步。";
+ if(over&&!wasOver){
+ $("hero").classList.add("boom");
+ setTimeout(()=>$("hero").classList.remove("boom"),1300);
+ }
+ wasOver=over;
+ const missing=[1,4].filter(i=>t[i]<goals[i]).map(i=>names[i]);
+ const hour=new Date().getHours();
+ $("reminder").textContent=over?"今日鈉攝取較高，後續可優先選擇低鈉食物。":
+ hour>=20&&missing.length?
+ "今天快結束囉！可檢視"+missing.join("及")+"的攝取紀錄，不必為了達標而勉強進食。":
+ "記得隨時記錄飲食，了解自己的營養攝取狀況。";
+}
+function choose(i){selected=i;render()}
+function addFood(i){
+ checkDay();
+ logs.push({name:foods[i][1]+" "+foods[i][2],values:foods[i][3].slice()});
+ persist();render();
+}
+function addCustom(){
+ checkDay();
+ const name=$("foodName").value.trim();
+ const inputs=names.map((_,i)=>$("custom"+i));
+ const values=inputs.map(e=>Number(e.value));
+ if(!name||inputs.some(e=>e.value==="")||
+ values.some(v=>!Number.isFinite(v)||v<0)){
+ alert("請填寫食物名稱及所有非負營養數值。");return;
+ }
+ logs.push({name,values});
+ persist();
+ $("foodName").value="";
+ inputs.forEach(e=>e.value="");
+ render();
+}
+function removeLog(i){
+ checkDay();logs.splice(i,1);persist();render();
+}
+function resetLogs(){
+ if(confirm("確定清除今天所有飲食紀錄？")){
+ checkDay();logs=[];persist();render();
+ }
+}
+function saveGoals(){
+ const v=names.map((_,i)=>Number($("goal"+i).value));
+ if(v.some(n=>!Number.isFinite(n)||n<=0)){
+ alert("目標必須大於0");return;
+ }
+ goals=v;persist();render();
+}
+$("customFields").innerHTML=names.map((n,i)=>
+ `<label>${n} (${units[i]})<input id="custom${i}" type="number" min="0" step="any" placeholder="0"></label>`).join("");
+$("goalFields").innerHTML=names.map((n,i)=>
+ `<label>${n} (${units[i]})<input id="goal${i}" type="number" min="1" step="any" value="${goals[i]}"></label>`).join("");
+$("camera").addEventListener("change",e=>{
+ const f=e.target.files[0];
+ if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{
+ $("photo").src=r.result;
+ $("photo").style.display="block";
+ };
+ r.readAsDataURL(f);
+});
+render();
+setInterval(render,60000);
+</script>
+</body>
+</html>
